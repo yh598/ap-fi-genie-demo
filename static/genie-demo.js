@@ -980,101 +980,6 @@ function scopePillStatic(key, value) {
   </div>`;
 }
 
-function renderExecutiveStrip() {
-  const el = document.getElementById("fi-executive-strip");
-  if (!el) return;
-  const lens = planningLens === "national" ? "National AP · DC pipeline" : "Store & retailer · door";
-  el.innerHTML = `
-    <article class="fi-exec-col"><h3>What</h3><p>Mid-level demand vs o9 supply at <strong>${lens}</strong> grain.</p></article>
-    <article class="fi-exec-col"><h3>Where</h3><p><strong>6 DCs</strong> (national) or selected store doors (retailer lens).</p></article>
-    <article class="fi-exec-col"><h3>Action</h3><p><strong>Match</strong> allocation to demand signal → <strong>Approve</strong> (demo).</p></article>
-    <article class="fi-exec-col"><h3>Horizon</h3><p>${escapeHtml(ASSIGNMENT_HORIZON_LABEL)} · governed synthetic data.</p></article>`;
-}
-
-function renderPageHero(meta) {
-  const el = document.getElementById("fi-page-hero");
-  if (!el) return;
-  el.innerHTML = `
-    <div class="fi-hero-text">
-      <h2 class="fi-page-title">Executive summary</h2>
-      <p class="fi-page-sub">${escapeHtml(meta.title)} — ${escapeHtml(meta.subtitle)}</p>
-    </div>
-    <div class="fi-hero-actions">
-      <button type="button" class="fi-btn-primary" data-fi-jump="assignment">Review DC assignments →</button>
-      <button type="button" class="fi-btn-ghost" data-fi-jump="midlevel">Demand &amp; supply</button>
-    </div>`;
-}
-
-function renderActionKpis(meta) {
-  const row = document.getElementById("kpi-row-actions");
-  if (!row) return;
-  const fwd = (meta.kpis || [])[2]?.value || "—";
-  const cards = [
-    {
-      label: "DC pipelines",
-      value: planningLens === "national" ? "6" : "—",
-      delta: planningLens === "national" ? "Wholesale · not ship-to-partner" : "Switch to National lens",
-      tone: "fi-kpi-tone-navy",
-    },
-    {
-      label: "Forward demand signal",
-      value: fwd,
-      delta: "Mid-level run rate (demo)",
-      tone: "fi-kpi-tone-blue",
-    },
-    {
-      label: "Match → approve queue",
-      value: planningLens === "national" ? "3" : "—",
-      delta: "Per style-color on DC drill-down",
-      tone: "fi-kpi-tone-green",
-    },
-    {
-      label: "Below WOS target",
-      value: planningLens === "national" ? "1" : "0",
-      delta: "Synthetic alert · national scope",
-      tone: "fi-kpi-tone-amber",
-    },
-  ];
-  row.className = "kpi-row fi-kpi-grid fi-kpi-row-secondary";
-  row.innerHTML = cards
-    .map(
-      (k) => `<article class="kpi card-surface fi-kpi-card ${escapeHtml(k.tone)}">
-        <p class="kpi-label">${escapeHtml(k.label)}</p>
-        <p class="kpi-value">${escapeHtml(k.value)}</p>
-        <p class="kpi-delta">${escapeHtml(k.delta)}</p>
-      </article>`,
-    )
-    .join("");
-}
-
-function renderPlannerRail() {
-  const el = document.getElementById("fi-planner-rail");
-  const bento = document.getElementById("fi-demand-bento");
-  if (!el || !bento) return;
-  const show = tab === "midlevel";
-  bento.hidden = !show;
-  if (!show) return;
-  const storeBit =
-    planningLens === "store"
-      ? `<div class="fi-rail-block"><h4>Store lens</h4><p>Door-level <strong>increase / decrease / add / remove</strong> vs national mid-level; why = supply vs demand or historical sales trend.</p></div>`
-      : "";
-  el.innerHTML = `
-    <div class="fi-rail-card">
-      <h4 class="fi-rail-title">Important marketplace signals</h4>
-      <div class="fi-rail-block"><h4>DC assignment grain</h4><p>National AP plans at mid-level; o9 allocation and Match/Approve operate at <strong>~6 DCs</strong> (wholesale pipeline).</p></div>
-      <div class="fi-rail-block"><h4>Channel scope</h4><p>Marketplace demand is governed; assignment actions stay in <strong>DC / wholesale</strong>, not direct ship to partner.</p></div>
-      ${storeBit}
-    </div>
-    <div class="fi-rail-card fi-rail-warn">
-      <h4 class="fi-rail-title">Key planning considerations</h4>
-      <ul class="fi-rail-list">
-        <li><strong>Horizon:</strong> ${escapeHtml(ASSIGNMENT_HORIZON_LABEL)}</li>
-        <li><strong>Writes:</strong> demo SNLE / SNOP handoff only</li>
-        <li><strong>Drill-down:</strong> click a DC row → style-colors → Match → Approve</li>
-      </ul>
-    </div>`;
-}
-
 function renderFilters(_meta) {
   const el = document.getElementById("filter-row");
   if (!el) return;
@@ -1702,14 +1607,11 @@ function renderDashboard() {
   });
 
   if (lensLabel) {
-    lensLabel.hidden = false;
     lensLabel.textContent =
       planningLens === "national"
         ? "National assortment planning (long-term · procurement)"
         : "Store & retailer planning (mid-term · allocation)";
   }
-  renderExecutiveStrip();
-  renderPageHero(meta);
 
   title.textContent = meta.title;
   sub.textContent = meta.subtitle;
@@ -1727,7 +1629,6 @@ function renderDashboard() {
   const series = midView === "vomero" ? VOMERO_WEEKLY : NMP_WEEKLY;
   const kpis = kpisFromSeries(series, scaleK, meta.kpis);
   renderKpis({ ...meta, kpis });
-  renderActionKpis({ ...meta, kpis });
   renderFilters(meta);
   renderModelPath(meta);
 
@@ -1756,7 +1657,6 @@ function renderDashboard() {
   }
   if (tab === "style_colors") renderDisaggTab();
   if (tab === "assignment") renderAssignmentTab();
-  renderPlannerRail();
 }
 
 function setTab(next) {
@@ -1929,14 +1829,6 @@ function init() {
   });
 
   bindDemoApproveChrome();
-  document.getElementById("fi-page-hero")?.addEventListener("click", (e) => {
-    const jump = e.target.closest("[data-fi-jump]");
-    if (!jump) return;
-    const dest = jump.getAttribute("data-fi-jump");
-    if (dest === "assignment") setTab("assignment");
-    else if (dest === "midlevel") setTab("midlevel");
-  });
-  document.getElementById("fi-jump-assignment-inline")?.addEventListener("click", () => setTab("assignment"));
   syncMidViewFromCatalog();
   renderCatalogNav();
   void refreshAgentStatus();

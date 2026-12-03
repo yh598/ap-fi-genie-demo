@@ -1275,15 +1275,26 @@ body {
   color: #0f172a;
 }
 
-.fi-app-header {
+.top.fi-app-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 16px;
   flex-wrap: wrap;
   padding: 20px 24px;
-  background: #fff;
-  border-bottom: 1px solid #e2e8f0;
+  background: linear-gradient(180deg, #0f2744 0%, #163a63 100%);
+  color: #fff;
+  border-bottom: 3px solid #fa5400;
+}
+
+.top.fi-app-header .fi-app-title {
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.top.fi-app-header .eyebrow {
+  color: rgba(255, 255, 255, 0.75);
 }
 
 .fi-app-title {
@@ -1414,11 +1425,17 @@ body {
 
 #scope-column.fi-filter-inner {
   display: flex;
-  flex-wrap: wrap;
-  gap: 24px 32px;
+  flex-direction: column;
+  gap: 12px;
   max-width: none;
   width: 100%;
   margin-bottom: 0;
+}
+
+#scope-column .catalog-nav.fi-filter-row,
+#scope-column .filters.fi-filter-row {
+  flex-direction: row;
+  flex-wrap: wrap;
 }
 
 .fi-filter-group {
@@ -1512,7 +1529,7 @@ body {
 }
 
 .fi-kpi-grid {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 14px;
   margin-bottom: 16px;
 }
