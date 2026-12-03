@@ -1,5 +1,107 @@
 const WOS_TARGETS = { national: 10, store: 6 };
 
+/** Demo catalog — division → category → mid-level (not full UC assortment). */
+const DEMO_CATALOG = [
+  {
+    division: "Nike Running",
+    categories: [
+      {
+        category: "Footwear",
+        midlevels: [
+          { id: "vomero", label: "Vomero", view: "vomero", full: true },
+          { id: "nmp_run", label: "Nike Running (mid-level rollup)", view: "nmp", full: true },
+          { id: "pegasus", label: "Pegasus", view: "vomero", stubTitle: "Pegasus · United States · NMP" },
+        ],
+      },
+      {
+        category: "Apparel",
+        midlevels: [
+          {
+            id: "fleece_tops",
+            label: "Fleece Tops",
+            view: "vomero",
+            stubTitle: "Fleece Tops · United States · NMP",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    division: "Training",
+    categories: [
+      {
+        category: "Footwear",
+        midlevels: [{ id: "metcon", label: "Metcon", view: "vomero", stubTitle: "Metcon · United States · NDDC" }],
+      },
+    ],
+  },
+  {
+    division: "Sportswear",
+    categories: [
+      {
+        category: "Footwear",
+        midlevels: [{ id: "dunk", label: "Dunk", view: "nmp", stubTitle: "Dunk · United States · NMP" }],
+      },
+      {
+        category: "Apparel",
+        midlevels: [{ id: "club_fleece", label: "Club Fleece", view: "vomero", stubTitle: "Club Fleece · United States · NDDC" }],
+      },
+    ],
+  },
+];
+
+function findMidlevel(division, category, midId) {
+  const div = DEMO_CATALOG.find((d) => d.division === division);
+  const cat = div?.categories.find((c) => c.category === category);
+  return cat?.midlevels.find((m) => m.id === midId) || null;
+}
+
+function catalogPaths() {
+  return DEMO_CATALOG.flatMap((d) =>
+    d.categories.flatMap((c) => c.midlevels.map((m) => ({ division: d.division, category: c.category, mid: m }))),
+  );
+}
+
+let catalogDivision = "Nike Running";
+let catalogCategory = "Footwear";
+let catalogMidId = "vomero";
+
+const DEMO_MARKETS = ["United States"];
+const DEMO_CHANNELS = [
+  {
+    id: "nddc",
+    label: "NDDC",
+    measure: "Net demand units",
+    basis: "Direct",
+    midView: "vomero",
+    catalogMidId: "vomero",
+  },
+  {
+    id: "nmp",
+    label: "NMP · MCCF",
+    measure: "Net sales units",
+    basis: "MCCF gross-up",
+    midView: "nmp",
+    catalogMidId: "nmp_run",
+  },
+  { id: "nso", label: "NSO", measure: "Net demand units", basis: "Direct", midView: "vomero", catalogMidId: "vomero" },
+  { id: "nvs", label: "NVS", measure: "Net sales units", basis: "POS", midView: "vomero", catalogMidId: "vomero", demoOnly: true },
+];
+
+let scopeMarket = "United States";
+let scopeChannel = "nddc";
+/** National AP: supply + assignment at DC (not broad region). */
+const DEMO_DCS = [
+  { id: "all", label: "All DCs" },
+  { id: "Dayton DC", label: "Dayton DC" },
+  { id: "Memphis DC", label: "Memphis DC" },
+  { id: "Los Angeles DC", label: "Los Angeles DC" },
+  { id: "El Paso DC", label: "El Paso DC" },
+  { id: "New Jersey DC", label: "New Jersey DC" },
+];
+let scopeSupplyDc = "all";
+const ASSIGNMENT_HORIZON_LABEL = "Next 8 weeks · HO2026";
+
 const DEMO_PROMPTS = [
   "What is store-level inventory for Vomero doors (switch Store lens)?",
   "For Vomero, is the forward run rate continuing the recent band or reverting toward season average?",
@@ -7,7 +109,7 @@ const DEMO_PROMPTS = [
   "What share of division and national does Vomero represent?",
   "Which style-colors drive Vomero mid-level, and what model path do they use?",
   "Where does assignment not match demand (high need, low or zero allocation)?",
-  "What assortment signals differ by geo for this mid-level?",
+  "Where does assignment not match demand at Dayton DC?",
   "What is unconstrained consumer demand, and how is it different from inventory or receipts?",
   "For NDDC versus NMP, should I use net demand or net sales units?",
   "How has the weekly trend changed for Nike Running at NMP mid-level this season?",
@@ -85,14 +187,14 @@ const VOMERO_META = {
   national_pct: 1.1,
   hierarchy: "4.2% of Nike Running division · 1.1% of NA footwear (synthetic)",
   model_path: [
-    { step: "Star DP", detail: "Mid-level national demand prior" },
-    { step: "TSAP", detail: "Gold path · weekly trajectory" },
-    { step: "SC disagg", detail: "Style-color ratio × mid-level" },
+    { step: "Star DP", detail: "Mid-level model (demand prior at mid-level grain)" },
+    { step: "TSAP", detail: "Style-color level model · weekly trajectory (gold path)" },
+    { step: "Disaggregation", detail: "Style-color share & size-curve split × mid-level" },
   ],
   filters: ["Persona: NDDC", "Measure: Net demand units", "Basis: Direct", "Horizon: HO2026"],
   kpis: [
-    { label: "Season actualized (HO2026)", value: "287K", delta: "+4.2% vs LY" },
-    { label: "Forward 8-wk forecast", value: "448K", delta: "Run rate ↑" },
+    { label: "Season actualized (HO2026 · units)", value: "287K", delta: "+4.2% vs LY" },
+    { label: "Forward 8-wk forecast (units)", value: "448K", delta: "Run rate ↑" },
     { label: "Demand profile", value: "Stable", delta: "Low volatility" },
   ],
 };
@@ -112,7 +214,7 @@ const NMP_META = {
   ],
   filters: ["Persona: NMP", "Measure: Net sales units", "Basis: MCCF gross-up", "Horizon: HO2026"],
   kpis: [
-    { label: "Season actualized (HO2026)", value: "2.09M", delta: "+1.1% vs LY" },
+    { label: "Season actualized (HO2026 · units)", value: "2.09M", delta: "+1.1% vs LY" },
     { label: "Peak week (forward)", value: "522K", delta: "W40 seasonal lift" },
     { label: "Demand profile", value: "Volatile", delta: "Partner mix shifts" },
   ],
@@ -137,10 +239,11 @@ const NMP_SC = [
 const VOMERO_SUPPLY = {
   total_inventory: 186,
   geo: [
-    { geo: "Northeast", inventory: 52, allocated: 48 },
-    { geo: "Southeast", inventory: 28, allocated: 42 },
-    { geo: "West", inventory: 62, allocated: 55 },
-    { geo: "Central / Midwest", inventory: 44, allocated: 41 },
+    { geo: "Dayton DC", inventory: 52, allocated: 22 },
+    { geo: "Memphis DC", inventory: 48, allocated: 35 },
+    { geo: "Los Angeles DC", inventory: 62, allocated: 55 },
+    { geo: "El Paso DC", inventory: 28, allocated: 12 },
+    { geo: "New Jersey DC", inventory: 44, allocated: 41 },
   ],
 };
 
@@ -157,14 +260,6 @@ const VOMERO_STORE_DOORS = [
   { door: "0006011 · Seattle · NSO", region: "West", climate: "Cold/Wet", sizeRun: "M9–13", inventory: 6.0, allocated: 5, demandIdx: 1.04 },
 ];
 
-const ASSORTMENT_RANKED_VOMERO = [
-  { rank: 1, sc: "554724-136", action: "increase", delta: "+12%", geo: "Northeast / cold doors", reason: "Peak SC share · warmer carry depth" },
-  { rank: 2, sc: "554724-291", action: "increase", delta: "+8%", geo: "Chicago, Denver", reason: "Zero o9 allocation vs rising demand signal" },
-  { rank: 3, sc: "554724-800", action: "increase", delta: "+5%", geo: "West", reason: "Under-allocated vs implied SC forward" },
-  { rank: 4, sc: "554724-048", action: "hold", delta: "0%", geo: "National", reason: "Within tolerance" },
-  { rank: 5, sc: "554724-102", action: "decrease", delta: "−6%", geo: "Southeast", reason: "Overstock risk at mild/warm doors" },
-];
-
 const NMP_SUPPLY = {
   total_inventory: 4320,
   geo: [
@@ -176,11 +271,11 @@ const NMP_SUPPLY = {
 };
 
 const VOMERO_ASSIGNMENT = [
-  { geo: "Northeast · NYC metro", demand_rank: 1, signal: 98, allocated: 22, gap: "high", note: "Cold-weather SC mix under-allocated" },
-  { geo: "Southeast · Atlanta", demand_rank: 2, signal: 92, allocated: 28, gap: "low", note: "Plan exceeds demand — hold" },
-  { geo: "West · SoCal", demand_rank: 3, signal: 88, allocated: 35, gap: "ok", note: "Within tolerance" },
-  { geo: "Central · Chicago", demand_rank: 4, signal: 85, allocated: 0, gap: "critical", note: "No allocation for top SC 554724-291" },
-  { geo: "Northeast · Boston", demand_rank: 5, signal: 81, allocated: 8, gap: "high", note: "Size curve biased large — plan too small" },
+  { dc: "Dayton DC", demand_rank: 1, signal: 98, allocated: 22, gap: "high" },
+  { dc: "El Paso DC", demand_rank: 2, signal: 85, allocated: 0, gap: "critical" },
+  { dc: "Memphis DC", demand_rank: 3, signal: 88, allocated: 35, gap: "ok" },
+  { dc: "Los Angeles DC", demand_rank: 4, signal: 92, allocated: 95, gap: "low" },
+  { dc: "New Jersey DC", demand_rank: 5, signal: 81, allocated: 8, gap: "high" },
 ];
 
 const NMP_ASSIGNMENT = [
@@ -188,34 +283,6 @@ const NMP_ASSIGNMENT = [
   { geo: "Southeast wholesale", demand_rank: 2, signal: 90, allocated: 195, gap: "ok", note: "" },
 ];
 
-const ASSORTMENT_BY_VIEW = {
-  vomero: {
-    national: [
-      "Carry depth on 554724-136 / 401 — they explain ~50% of mid-level forward units.",
-      "Northern geos: favor cold-weather colorways + extended sizing (M9–13).",
-      "National AP: long horizon supports procurement pull — not store receipts.",
-    ],
-    store: [
-      "Store lens: shorten WOS target (6 wks) — prioritize door-level turns.",
-      "South: lighter materials & smaller size run — demand index +12% vs North.",
-      "Retailer doors: widen 554724-800 in West; suppress in Southeast (overstock risk).",
-    ],
-  },
-  nmp: {
-    national: [
-      "Wholesale national: anchor Pegasus 35/30 SC pairs for partner receipts.",
-      "MCCF gross-up lens — do not mix POS in the same total.",
-    ],
-    store: [
-      "Partner door projections: mid-term only — 6-week WOS target applies.",
-    ],
-  },
-};
-
-function assortmentSignals() {
-  const key = midView === "nmp" ? "nmp" : "vomero";
-  return ASSORTMENT_BY_VIEW[key][planningLens] || ASSORTMENT_BY_VIEW[key].national;
-}
 
 const SEASON_MONTHS = [
   { name: "Jul", idx: "0.92" },
@@ -229,15 +296,83 @@ const SEASON_MONTHS = [
 let tab = "midlevel";
 let midView = "vomero";
 let planningLens = "national";
+let selectedStoreDoor = "0001456";
+const demoStoreRecApproved = new Set();
+
+const STORE_MAP_ZONES = [
+  { id: "Northeast", label: "NE", stores: ["0001234", "0001456"] },
+  { id: "Southeast", label: "SE", stores: ["0002888", "0003012", "0005100"] },
+  { id: "West", label: "West", stores: ["0004020", "0004155", "0005222", "0006011"] },
+  { id: "Central", label: "Central", stores: ["0002101"] },
+];
+
+/** Per-store recommendation rows (DC → door). */
+function storeRecommendationsFor(doorRow) {
+  const trend = doorRow.demandIdx >= 1.05 ? "Historical sales trending up" : "Stable sales band";
+  const supply =
+    doorRow.allocated < doorRow.inventory * 0.9 ? "Supply below demand at door" : "On-hand above forward run rate";
+  return [
+    {
+      id: `${doorRow.door}-inc`,
+      sc: "554724-136",
+      name: "Vomero 17 · Black",
+      verb: "increase",
+      delta: "+12%",
+      units: "1.1K",
+      why: doorRow.demandIdx >= 1.05 ? `${supply}; ${trend}` : supply,
+    },
+    {
+      id: `${doorRow.door}-dec`,
+      sc: "554724-102",
+      name: "Vomero 17 · White",
+      verb: "decrease",
+      delta: "-6%",
+      units: "0.4K",
+      why: doorRow.climate === "Warm" || doorRow.climate === "Mild"
+        ? "On-hand above 6-wk forward (warm climate)"
+        : "On-hand above forward at this door",
+    },
+    {
+      id: `${doorRow.door}-add`,
+      sc: "554724-291",
+      name: "Vomero 17 · Olive",
+      verb: "add",
+      delta: "new",
+      units: "0.5K",
+      why: trend,
+    },
+    {
+      id: `${doorRow.door}-rm`,
+      sc: "554724-048",
+      name: "Vomero 17 · Navy",
+      verb: "remove",
+      delta: "exclude",
+      units: "—",
+      why: "Low sell-through vs peer SCs (demo)",
+    },
+  ];
+}
 let historyRange = "3y";
 let selectedSc = "554724-136";
 const demoApprovedAssignments = new Set();
-const demoApprovedAssortment = { done: false };
+/** After Approve: show allocation matched to signal (demo only). */
+const demoAssignmentAllocOverrides = {};
+const demoScPlanOverrides = {};
+const demoDcProductAllocOverrides = {};
+const demoDcProductApproved = new Set();
+
+const DC_PRODUCT_WEIGHT = {
+  "Dayton DC": 1.0,
+  "Memphis DC": 0.88,
+  "Los Angeles DC": 1.05,
+  "El Paso DC": 0.72,
+  "New Jersey DC": 0.94,
+};
 let thread = [
   {
     role: "bot",
     text:
-      "Ask about anything on the dashboard — demand, WOS, assignment, assortment. Answers come from the integrated planning agent when Databricks serving is configured.",
+      "Ask about demand, supply, WOS, assignment, and style-color disaggregation on this dashboard.",
   },
 ];
 let agentChatMode = "unknown";
@@ -306,8 +441,8 @@ function demoAnswerLocal(question, ctx) {
     const rows = mv === "nmp" ? NMP_ASSIGNMENT : VOMERO_ASSIGNMENT;
     const bad = rows.filter((r) => r.gap === "critical" || r.gap === "high");
   return (
-      `Assignment gaps (synthetic): ${bad.map((r) => `${r.geo} (${r.note})`).join("; ") || "none flagged"}. ` +
-      "Revisit in o9; this UI only surfaces mismatches vs demand signal."
+      `Assignment gaps (synthetic DC): ${bad.map((r) => assignmentActionCopy(r).text).join("; ") || "none flagged"}. ` +
+      "Approve in the Assignment tab to demo match-to-signal."
     );
   }
   if (q.includes("disagg") || q.includes("sc share") || ((q.includes("style-color") || q.includes("style color")) && q.includes("drive"))) {
@@ -315,10 +450,8 @@ function demoAnswerLocal(question, ctx) {
     const top = sc.slice(0, 3).map((r) => `${r.sc} ${r.share}%`).join(", ");
     return `Top SC shares of mid-level (synthetic): ${top}. Implied SC forward = mid run rate × share% — see Style colors tab.`;
   }
-  if (q.includes("assortment") || q.includes("warmer") || q.includes("size")) {
-    const list = assortmentSignals();
-    const top = ASSORTMENT_RANKED_VOMERO.slice(0, 3).map((r) => `${r.sc} ${r.action} ${r.delta}`).join(", ");
-    return `Assortment signals (${planningLens} lens):\n• ${list.join("\n• ")}\nRanked recs (demo): ${top}. Use Approve assortment for SNOP simulation.`;
+  if (q.includes("assortment")) {
+    return "Assortment depth is not on this demo build — use the Assignment tab (demand vs o9 allocation by geo) or ask here for narrative only.";
   }
   if (q.includes("approve") && (q.includes("snle") || q.includes("assignment") || q.includes("allocation"))) {
     return (
@@ -329,7 +462,7 @@ function demoAnswerLocal(question, ctx) {
   if (q.includes("store") && (q.includes("inventory") || q.includes("door"))) {
     return (
       `Store grid (synthetic): ${VOMERO_STORE_DOORS.length} doors — toggle Store & retailer lens to see door-level WOS. ` +
-      "Climate and size-run hints drive assortment recommendations."
+      "Use the Store lens for door-level supply vs demand."
     );
   }
   if (q.includes("share") && (q.includes("division") || q.includes("national") || q.includes("market"))) {
@@ -362,8 +495,87 @@ function demoAnswerLocal(question, ctx) {
   return null;
 }
 
+function activeCatalogMid() {
+  return findMidlevel(catalogDivision, catalogCategory, catalogMidId) || findMidlevel("Nike Running", "Footwear", "vomero");
+}
+
 function activeViewMeta() {
-  return midView === "vomero" ? VOMERO_META : NMP_META;
+  const base = midView === "vomero" ? { ...VOMERO_META } : { ...NMP_META };
+  const ch = activeChannel();
+  const pick = activeCatalogMid();
+  const midLabel = pick?.label || (midView === "vomero" ? "Vomero" : "Nike Running");
+  base.title = `${midLabel} · ${scopeMarket} · ${ch.label.replace(" · demo", "").split(" · ")[0]}`;
+  if (pick?.stubTitle) {
+    base.title = pick.stubTitle;
+    base.subtitle = `Mid-level · HO2026 · demo re-label · ${catalogDivision} › ${catalogCategory}`;
+    base.hierarchy = `${catalogDivision} › ${catalogCategory} › ${pick.label} (synthetic slice — not full catalog data)`;
+  } else if (pick) {
+    base.hierarchy = `${catalogDivision} › ${catalogCategory} › ${pick.label} · ${base.division_pct}% division · ${base.national_pct}% national (synthetic)`;
+  }
+  return base;
+}
+
+function syncMidViewFromCatalog() {
+  const pick = activeCatalogMid();
+  if (pick?.view) midView = pick.view;
+}
+
+function renderCatalogNav() {
+  const el = document.getElementById("catalog-nav");
+  const note = document.getElementById("catalog-demo-note");
+  if (!el) return;
+  const divisions = DEMO_CATALOG.map((d) => d.division);
+  const div = DEMO_CATALOG.find((d) => d.division === catalogDivision) || DEMO_CATALOG[0];
+  const categories = div.categories.map((c) => c.category);
+  const cat = div.categories.find((c) => c.category === catalogCategory) || div.categories[0];
+  const mids = cat.midlevels;
+
+  const opts = (items, selected) =>
+    items.map((v) => `<option value="${escapeHtml(v)}"${v === selected ? " selected" : ""}>${escapeHtml(v)}</option>`).join("");
+
+  const midOpts = mids
+    .map(
+      (m) =>
+        `<option value="${escapeHtml(m.id)}"${m.id === catalogMidId ? " selected" : ""}>${escapeHtml(m.label)}${
+          m.full ? "" : " · demo"
+        }</option>`,
+    )
+    .join("");
+
+  el.className = "catalog-nav fi-filter-row";
+  el.innerHTML = [
+    scopePillSelect("Division", "catalog-division", opts(divisions, catalogDivision)),
+    scopePillSelect("Category", "catalog-category", opts(categories, catalogCategory)),
+    scopePillSelect("Mid-level", "catalog-midlevel", midOpts),
+  ].join("");
+
+  const pick = activeCatalogMid();
+  if (note) note.hidden = !!(pick?.full);
+
+  el.querySelector("#catalog-division")?.addEventListener("change", (e) => {
+    catalogDivision = e.target.value;
+    const d = DEMO_CATALOG.find((x) => x.division === catalogDivision);
+    catalogCategory = d?.categories[0]?.category || catalogCategory;
+    catalogMidId = d?.categories[0]?.midlevels[0]?.id || catalogMidId;
+    syncMidViewFromCatalog();
+    renderCatalogNav();
+    renderDashboard();
+  });
+  el.querySelector("#catalog-category")?.addEventListener("change", (e) => {
+    catalogCategory = e.target.value;
+    const d = DEMO_CATALOG.find((x) => x.division === catalogDivision);
+    const c = d?.categories.find((x) => x.category === catalogCategory);
+    catalogMidId = c?.midlevels[0]?.id || catalogMidId;
+    syncMidViewFromCatalog();
+    renderCatalogNav();
+    renderDashboard();
+  });
+  el.querySelector("#catalog-midlevel")?.addEventListener("change", (e) => {
+    catalogMidId = e.target.value;
+    syncMidViewFromCatalog();
+    renderCatalogNav();
+    renderDashboard();
+  });
 }
 
 function activeWeeklySeries() {
@@ -382,6 +594,39 @@ function activeScList() {
 
 function activeAssignment() {
   return midView === "vomero" ? VOMERO_ASSIGNMENT : NMP_ASSIGNMENT;
+}
+
+function dcProductRowId(dc, sc) {
+  return `dc-prod-${dc.replace(/\s+/g, "-")}-${sc}`;
+}
+
+/** Synthetic style-color inventory + signal at a DC (disagg × DC weight). */
+function dcProductRows(dcName, series, scaleK) {
+  const w = DC_PRODUCT_WEIGHT[dcName] ?? 1;
+  const runRate = forwardRunRate(series);
+  const fmt = (v) => (scaleK ? Math.round(v) : Math.round(v * 10) / 10);
+  return activeScList().map((row, i) => {
+    const implied = scaleK ? row.fwd * w : ((runRate * row.share) / 100) * w;
+    const signal = fmt(implied * (1 + (i % 2) * 0.06));
+    let onHand = fmt(row.allocated * w * 0.75);
+    let alloc = fmt(row.allocated * w * 0.35);
+    if (dcName === "Dayton DC" && row.sc === "554724-291") alloc = 0;
+    if (dcName === "El Paso DC" && row.sc === "554724-136") alloc = fmt(alloc * 0.5);
+    const id = dcProductRowId(dcName, row.sc);
+    if (demoDcProductAllocOverrides[id] != null) alloc = demoDcProductAllocOverrides[id];
+    const gap = alloc < signal * 0.85;
+    return { id, dc: dcName, sc: row.sc, name: row.name, onHand, signal, allocated: alloc, gap };
+  });
+}
+
+function dcProductActionCopy(row) {
+  if (!row.gap || demoDcProductApproved.has(row.id)) {
+    return { text: "No change", canApprove: false };
+  }
+  return {
+    text: `Match allocation (${row.allocated} → ${row.signal}${midView === "nmp" ? "K" : ""})`,
+    canApprove: true,
+  };
 }
 
 function activeLy() {
@@ -476,6 +721,7 @@ function contextPayload() {
   return {
     tab,
     mid_view: midView,
+    catalog: { division: catalogDivision, category: catalogCategory, midlevel_id: catalogMidId },
     planning_lens: planningLens,
     season: "HO2026",
     geo: "United States",
@@ -494,12 +740,14 @@ function contextPayload() {
       weekly: series,
       supply: supplySnapshot(series, activeSupply(), scaleK),
       style_colors: activeScList(),
+      dc_products:
+        planningLens === "national" && scopeSupplyDc !== "all"
+          ? dcProductRows(scopeSupplyDc, series, scaleK)
+          : [],
       assignment: activeAssignment(),
       planner_adjustment: plannerAdjustment(series, scaleK),
-      assortment: assortmentSignals(),
-      assortment_ranked: midView === "vomero" ? ASSORTMENT_RANKED_VOMERO : [],
       store_doors: midView === "vomero" ? VOMERO_STORE_DOORS : [],
-      demo_approvals: { assignments: [...demoApprovedAssignments], assortment: demoApprovedAssortment.done },
+      demo_approvals: { assignments: [...demoApprovedAssignments] },
       hierarchy: meta.hierarchy,
     },
     mode: "ap_intelligence_synthetic_prototype",
@@ -577,16 +825,19 @@ function escapeHtml(t) {
   return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function renderHierarchyBar(meta) {
-  const el = document.getElementById("hierarchy-bar");
+function renderDemandScopeNote() {
+  const el = document.getElementById("demand-scope-note");
   if (!el) return;
+  if (tab !== "midlevel") {
+    el.hidden = true;
+    return;
+  }
   el.hidden = false;
-  el.innerHTML = `
-    <span><strong>Division</strong> ${meta.division_pct}%</span>
-    <span class="sep">·</span>
-    <span><strong>National</strong> ${meta.national_pct}%</span>
-    <span class="sep">·</span>
-    <span class="hierarchy-sub">${escapeHtml(meta.hierarchy)}</span>`;
+  const supply =
+    planningLens === "store"
+      ? `store <strong>${escapeHtml(activeStoreDoor().door)}</strong>`
+      : `DC <strong>${scopeSupplyDc === "all" ? "rollup" : escapeHtml(scopeSupplyDc)}</strong>`;
+  el.innerHTML = `Demand chart = national mid-level aggregate. Supply &amp; assignment follow ${supply}.`;
 }
 
 function renderModelPath(meta) {
@@ -677,9 +928,11 @@ function renderPlannerInsight(series, scaleK) {
 function renderKpis(meta) {
   const row = document.getElementById("kpi-row");
   if (!row) return;
-  row.innerHTML = (meta.kpis || [])
+  const kpis = meta.kpis || [];
+  row.className = "kpi-row fi-kpi-grid";
+  row.innerHTML = kpis
     .map(
-      (k) => `<article class="kpi">
+      (k) => `<article class="kpi card-surface fi-kpi-card">
         <p class="kpi-label">${escapeHtml(k.label)}</p>
         <p class="kpi-value">${escapeHtml(k.value)}</p>
         <p class="kpi-delta">${escapeHtml(k.delta)}</p>
@@ -688,13 +941,208 @@ function renderKpis(meta) {
     .join("");
 }
 
-function renderFilters(meta) {
+function activeChannel() {
+  return DEMO_CHANNELS.find((c) => c.id === scopeChannel) || DEMO_CHANNELS[0];
+}
+
+function applyScopeChannel(channelId) {
+  scopeChannel = channelId;
+  const ch = activeChannel();
+  if (ch.catalogMidId) catalogMidId = ch.catalogMidId;
+  if (ch.midView) midView = ch.midView;
+  const pick = findMidlevel(catalogDivision, catalogCategory, catalogMidId);
+  if (pick) {
+    const div = DEMO_CATALOG.find((d) => d.categories.some((c) => c.midlevels.some((m) => m.id === ch.catalogMidId)));
+    if (div) {
+      catalogDivision = div.division;
+      for (const cat of div.categories) {
+        if (cat.midlevels.some((m) => m.id === ch.catalogMidId)) {
+          catalogCategory = cat.category;
+          break;
+        }
+      }
+    }
+  }
+  syncMidViewFromCatalog();
+}
+
+function scopePillSelect(key, id, optionsHtml) {
+  return `<div class="fi-filter-field">
+    <label class="fi-filter-label" for="${escapeHtml(id)}">${escapeHtml(key)}</label>
+    <select id="${escapeHtml(id)}" class="fi-filter-select" aria-label="${escapeHtml(key)}">${optionsHtml}</select>
+  </div>`;
+}
+
+function scopePillStatic(key, value) {
+  return `<div class="fi-filter-field">
+    <span class="fi-filter-label">${escapeHtml(key)}</span>
+    <span class="fi-filter-static">${escapeHtml(value)}</span>
+  </div>`;
+}
+
+function renderExecutiveStrip() {
+  const el = document.getElementById("fi-executive-strip");
+  if (!el) return;
+  const lens = planningLens === "national" ? "National AP · DC pipeline" : "Store & retailer · door";
+  el.innerHTML = `
+    <article class="fi-exec-col"><h3>What</h3><p>Mid-level demand vs o9 supply at <strong>${lens}</strong> grain.</p></article>
+    <article class="fi-exec-col"><h3>Where</h3><p><strong>6 DCs</strong> (national) or selected store doors (retailer lens).</p></article>
+    <article class="fi-exec-col"><h3>Action</h3><p><strong>Match</strong> allocation to demand signal → <strong>Approve</strong> (demo).</p></article>
+    <article class="fi-exec-col"><h3>Horizon</h3><p>${escapeHtml(ASSIGNMENT_HORIZON_LABEL)} · governed synthetic data.</p></article>`;
+}
+
+function renderPageHero(meta) {
+  const el = document.getElementById("fi-page-hero");
+  if (!el) return;
+  el.innerHTML = `
+    <div class="fi-hero-text">
+      <h2 class="fi-page-title">Executive summary</h2>
+      <p class="fi-page-sub">${escapeHtml(meta.title)} — ${escapeHtml(meta.subtitle)}</p>
+    </div>
+    <div class="fi-hero-actions">
+      <button type="button" class="fi-btn-primary" data-fi-jump="assignment">Review DC assignments →</button>
+      <button type="button" class="fi-btn-ghost" data-fi-jump="midlevel">Demand &amp; supply</button>
+    </div>`;
+}
+
+function renderActionKpis(meta) {
+  const row = document.getElementById("kpi-row-actions");
+  if (!row) return;
+  const fwd = (meta.kpis || [])[2]?.value || "—";
+  const cards = [
+    {
+      label: "DC pipelines",
+      value: planningLens === "national" ? "6" : "—",
+      delta: planningLens === "national" ? "Wholesale · not ship-to-partner" : "Switch to National lens",
+      tone: "fi-kpi-tone-navy",
+    },
+    {
+      label: "Forward demand signal",
+      value: fwd,
+      delta: "Mid-level run rate (demo)",
+      tone: "fi-kpi-tone-blue",
+    },
+    {
+      label: "Match → approve queue",
+      value: planningLens === "national" ? "3" : "—",
+      delta: "Per style-color on DC drill-down",
+      tone: "fi-kpi-tone-green",
+    },
+    {
+      label: "Below WOS target",
+      value: planningLens === "national" ? "1" : "0",
+      delta: "Synthetic alert · national scope",
+      tone: "fi-kpi-tone-amber",
+    },
+  ];
+  row.className = "kpi-row fi-kpi-grid fi-kpi-row-secondary";
+  row.innerHTML = cards
+    .map(
+      (k) => `<article class="kpi card-surface fi-kpi-card ${escapeHtml(k.tone)}">
+        <p class="kpi-label">${escapeHtml(k.label)}</p>
+        <p class="kpi-value">${escapeHtml(k.value)}</p>
+        <p class="kpi-delta">${escapeHtml(k.delta)}</p>
+      </article>`,
+    )
+    .join("");
+}
+
+function renderPlannerRail() {
+  const el = document.getElementById("fi-planner-rail");
+  const bento = document.getElementById("fi-demand-bento");
+  if (!el || !bento) return;
+  const show = tab === "midlevel";
+  bento.hidden = !show;
+  if (!show) return;
+  const storeBit =
+    planningLens === "store"
+      ? `<div class="fi-rail-block"><h4>Store lens</h4><p>Door-level <strong>increase / decrease / add / remove</strong> vs national mid-level; why = supply vs demand or historical sales trend.</p></div>`
+      : "";
+  el.innerHTML = `
+    <div class="fi-rail-card">
+      <h4 class="fi-rail-title">Important marketplace signals</h4>
+      <div class="fi-rail-block"><h4>DC assignment grain</h4><p>National AP plans at mid-level; o9 allocation and Match/Approve operate at <strong>~6 DCs</strong> (wholesale pipeline).</p></div>
+      <div class="fi-rail-block"><h4>Channel scope</h4><p>Marketplace demand is governed; assignment actions stay in <strong>DC / wholesale</strong>, not direct ship to partner.</p></div>
+      ${storeBit}
+    </div>
+    <div class="fi-rail-card fi-rail-warn">
+      <h4 class="fi-rail-title">Key planning considerations</h4>
+      <ul class="fi-rail-list">
+        <li><strong>Horizon:</strong> ${escapeHtml(ASSIGNMENT_HORIZON_LABEL)}</li>
+        <li><strong>Writes:</strong> demo SNLE / SNOP handoff only</li>
+        <li><strong>Drill-down:</strong> click a DC row → style-colors → Match → Approve</li>
+      </ul>
+    </div>`;
+}
+
+function renderFilters(_meta) {
   const el = document.getElementById("filter-row");
   if (!el) return;
-  const lensLabel = planningLens === "national" ? "Lens: National AP" : "Lens: Store / retailer";
-  el.innerHTML = [lensLabel, ...meta.filters]
-    .map((f) => `<span class="filter-pill active">${escapeHtml(f)}</span>`)
+  const ch = activeChannel();
+  const lensOpts = [
+    { id: "national", label: "National AP" },
+    { id: "store", label: "Store & retailer" },
+  ]
+    .map((o) => `<option value="${o.id}"${planningLens === o.id ? " selected" : ""}>${escapeHtml(o.label)}</option>`)
     .join("");
+  const channels = DEMO_CHANNELS.map(
+    (c) =>
+      `<option value="${escapeHtml(c.id)}"${c.id === scopeChannel ? " selected" : ""}>${escapeHtml(c.label.replace(" · MCCF", ""))}${
+        c.demoOnly ? "" : ""
+      }</option>`,
+  ).join("");
+  const dcOpts = DEMO_DCS.map(
+    (g) => `<option value="${escapeHtml(g.id)}"${g.id === scopeSupplyDc ? " selected" : ""}>${escapeHtml(g.label)}</option>`,
+  ).join("");
+  const storeOpts = VOMERO_STORE_DOORS.map((d) => {
+    const id = d.door.split("·")[0].trim();
+    const short = d.door.replace(/^\d+\s*·\s*/, "");
+    return `<option value="${escapeHtml(id)}"${id === selectedStoreDoor ? " selected" : ""}>${escapeHtml(short)}</option>`;
+  }).join("");
+  el.className = "filters fi-filter-row";
+  const marketOpts = DEMO_MARKETS.map(
+    (m) => `<option value="${escapeHtml(m)}"${m === scopeMarket ? " selected" : ""}>${escapeHtml(m)}</option>`,
+  ).join("");
+  const pills = [
+    scopePillSelect("Lens", "scope-lens", lensOpts),
+    scopePillSelect("Market", "scope-market", marketOpts),
+    scopePillSelect("Persona", "scope-channel", channels),
+    scopePillStatic("Measure", ch.measure),
+    scopePillStatic("Basis", ch.basis),
+    scopePillStatic("Horizon", "HO2026"),
+  ];
+  if (planningLens === "national") {
+    pills.push(scopePillSelect("DC", "scope-dc", dcOpts));
+  } else {
+    pills.push(scopePillSelect("Store", "scope-store-pill", storeOpts));
+  }
+  el.innerHTML = pills.join("");
+
+  el.querySelector("#scope-lens")?.addEventListener("change", (e) => {
+    setLens(e.target.value);
+  });
+  el.querySelector("#scope-market")?.addEventListener("change", (e) => {
+    scopeMarket = e.target.value;
+    renderFilters();
+    renderDashboard();
+  });
+  el.querySelector("#scope-channel")?.addEventListener("change", (e) => {
+    applyScopeChannel(e.target.value);
+    renderCatalogNav();
+    renderFilters();
+    renderDashboard();
+  });
+  el.querySelector("#scope-dc")?.addEventListener("change", (e) => {
+    scopeSupplyDc = e.target.value;
+    renderFilters();
+    renderDashboard();
+  });
+  el.querySelector("#scope-store-pill")?.addEventListener("change", (e) => {
+    selectedStoreDoor = e.target.value;
+    renderStoreLensWorkspace();
+    renderFilters();
+    renderDashboard();
+  });
 }
 
 function renderSupplyPanel(series, supply, scaleK) {
@@ -709,39 +1157,125 @@ function renderSupplyPanel(series, supply, scaleK) {
     return;
   }
   panel.hidden = tab !== "midlevel";
+  const allocWrap = document.getElementById("alloc-by-geo");
+  if (allocWrap) allocWrap.hidden = planningLens === "store";
   const tgt = wosTarget();
   if (threshEl) threshEl.textContent = String(tgt);
   if (lensHint) lensHint.textContent = planningLens === "national" ? " (national)" : " (store)";
 
-  const snap = supplySnapshot(series, supply, scaleK);
-  const wosLow = snap.wosWeeks < tgt;
+  let geoRows = snap.geo;
+  let focus = snap;
+  if (scopeSupplyDc !== "all") {
+    geoRows = snap.geo.filter((g) => g.geo === scopeSupplyDc);
+    const row = geoRows[0];
+    if (row) {
+      focus = {
+        ...snap,
+        totalInventoryDisplay: row.inventoryDisplay,
+        wosWeeks: row.wos,
+        runRateDisplay: snap.runRateDisplay,
+      };
+    }
+  }
+  const wosLow = focus.wosWeeks < tgt;
+  const geoCap =
+    scopeSupplyDc !== "all"
+      ? ` · ${DEMO_DCS.find((g) => g.id === scopeSupplyDc)?.label || scopeSupplyDc}`
+      : " · all DCs";
   kpisEl.innerHTML = `
-    <article class="supply-kpi"><p class="supply-kpi-label">On-hand</p><p class="supply-kpi-value">${escapeHtml(snap.totalInventoryDisplay)}</p></article>
-    <article class="supply-kpi"><p class="supply-kpi-label">Forward run rate</p><p class="supply-kpi-value">${escapeHtml(snap.runRateDisplay)}/wk</p></article>
-    <article class="supply-kpi ${wosLow ? "alert" : "ok"}"><p class="supply-kpi-label">Weeks of supply</p><p class="supply-kpi-value">${snap.wosWeeks.toFixed(1)} wks</p></article>`;
+    <article class="supply-kpi"><p class="supply-kpi-label">On-hand${escapeHtml(geoCap)}</p><p class="supply-kpi-value">${escapeHtml(focus.totalInventoryDisplay)}</p></article>
+    <article class="supply-kpi"><p class="supply-kpi-label">Forward run rate</p><p class="supply-kpi-value">${escapeHtml(focus.runRateDisplay)}/wk</p></article>
+    <article class="supply-kpi ${wosLow ? "alert" : "ok"}"><p class="supply-kpi-label">Weeks of supply</p><p class="supply-kpi-value">${focus.wosWeeks.toFixed(1)} wks</p></article>`;
 
   alertEl.hidden = false;
   alertEl.className = "wos-alert";
   alertEl.removeAttribute("style");
   if (wosLow) {
-    alertEl.innerHTML = `<strong>Below ${tgt}-week target.</strong> ~${snap.wosWeeks.toFixed(1)} weeks on hand — insight: prioritize allocation to this mid-level; avoid breaking more inventory into overloaded geos.`;
+    alertEl.innerHTML = `<strong>Below ${tgt}-week target.</strong> ~${focus.wosWeeks.toFixed(1)} weeks on hand — demo: more o9 units into <strong>DC / wholesale pipeline</strong> for this geo (not direct ship to marketplace).`;
   } else {
     alertEl.style.background = "#ecfdf3";
     alertEl.style.borderColor = "#6ce9a6";
     alertEl.style.color = "#027a48";
-    alertEl.innerHTML = `At/above ${tgt}-week target. Insight: hold allocation or shift focus to other style-colors / mid-levels.`;
+    alertEl.innerHTML = `At/above ${tgt}-week target for selected scope.`;
   }
 
-  const geoRows = snap.geo;
   allocEl.innerHTML = `<table>
-    <thead><tr><th>Geo</th><th>Inventory</th><th>Allocated (o9 plan)</th><th>WOS</th></tr></thead>
+    <thead><tr><th>DC</th><th>Inventory</th><th>Allocated (o9)</th><th>WOS</th></tr></thead>
     <tbody>${geoRows
       .map((g) => {
         const cls = g.wos < tgt ? "row-alert" : "";
-        return `<tr class="${cls}"><td>${escapeHtml(g.geo)}</td><td class="num">${g.inventoryDisplay}</td><td class="num">${g.allocatedDisplay}</td><td class="num">${g.wos.toFixed(1)}</td></tr>`;
+        const sel = scopeSupplyDc !== "all" && g.geo === scopeSupplyDc ? " row-selected" : "";
+        return `<tr class="${cls}${sel} dc-row-clickable" data-dc="${escapeHtml(g.geo)}" title="Click to drill into products"><td>${escapeHtml(g.geo)}</td><td class="num">${g.inventoryDisplay}</td><td class="num">${g.allocatedDisplay}</td><td class="num">${g.wos.toFixed(1)}</td></tr>`;
       })
       .join("")}</tbody></table>`;
+  allocEl.querySelectorAll("tr[data-dc]").forEach((tr) => {
+    tr.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      scopeSupplyDc = tr.dataset.dc;
+      renderFilters();
+      renderDashboard();
+    });
+  });
+  renderDcProductDrill(series, scaleK);
   renderStoreInventory(series, scaleK);
+}
+
+function renderDcProductDrill(series, scaleK) {
+  const wrap = document.getElementById("dc-product-drill");
+  const body = document.getElementById("dc-product-drill-body");
+  if (!wrap || !body) return;
+  const show = planningLens === "national" && scopeSupplyDc !== "all" && tab === "midlevel";
+  wrap.hidden = !show;
+  if (!show) return;
+  const dc = scopeSupplyDc;
+  const rows = dcProductRows(dc, series, scaleK);
+  const unit = scaleK ? "K" : "";
+  body.innerHTML = `
+    <h3>Products at ${escapeHtml(dc)}</h3>
+    <p class="meta">Style-color grain · ${escapeHtml(ASSIGNMENT_HORIZON_LABEL)} · click another DC row above to switch</p>
+    <div class="alloc-table-wrap"><table>
+      <thead><tr><th>Style-color</th><th>On-hand</th><th>Demand signal</th><th>o9 alloc</th><th>Action</th></tr></thead>
+      <tbody>${rows
+        .map((r) => {
+          const act = dcProductActionCopy(r);
+          const approved = demoDcProductApproved.has(r.id);
+          const cls = act.canApprove && !approved ? "row-alert" : "";
+          const alloc = approved ? r.signal : r.allocated;
+          return `<tr class="${cls}">
+            <td>${escapeHtml(r.sc)}<br><span class="sc-name">${escapeHtml(r.name)}</span></td>
+            <td class="num">${r.onHand}${unit}</td>
+            <td class="num">${r.signal}${unit}</td>
+            <td class="num">${alloc}${unit}${approved ? " ✓" : ""}</td>
+            <td class="action-cell">${
+              act.canApprove && !approved
+                ? `<span class="action-copy">${escapeHtml(act.text)}</span>
+                   <button type="button" class="btn-approve-mini dc-prod-approve" data-id="${escapeHtml(r.id)}">Approve</button>`
+                : `<span class="action-copy muted">${escapeHtml(approved ? "Matched" : act.text)}</span>`
+            }</td>
+          </tr>`;
+        })
+        .join("")}</tbody></table></div>`;
+  body.querySelectorAll(".dc-prod-approve").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const row = rows.find((x) => x.id === btn.dataset.id);
+      if (!row) return;
+      openApproveDialog(
+        "Approve DC product allocation (demo)",
+        `${dc} · ${row.sc}: match o9 allocation to demand signal ${row.signal}${unit}. Demo only.`,
+        () => {
+          demoDcProductApproved.add(row.id);
+          demoDcProductAllocOverrides[row.id] = row.signal;
+          thread.push({
+            role: "bot",
+            text: `[Demo] ${dc}: matched ${row.sc} allocation to ${row.signal}${unit} signal.`,
+          });
+          renderThread();
+          renderDcProductDrill(series, scaleK);
+        },
+      );
+    });
+  });
 }
 
 function renderStoreInventory(series, scaleK) {
@@ -750,6 +1284,13 @@ function renderStoreInventory(series, scaleK) {
   if (!block || !table) return;
   const show = planningLens === "store" && midView === "vomero";
   block.hidden = !show;
+  if (show && table) {
+    const door = activeStoreDoor();
+    table.querySelectorAll("tr").forEach((tr) => {
+      const txt = tr.textContent || "";
+      tr.classList.toggle("row-selected", txt.includes(door.door.split("·")[0].trim()));
+    });
+  }
   if (!show) return;
   const runRate = forwardRunRate(series);
   const tgt = wosTarget();
@@ -776,45 +1317,138 @@ function recClass(action) {
   return "rec-hold";
 }
 
-function renderAssortment() {
-  const el = document.getElementById("assortment-panel");
-  const rankedEl = document.getElementById("assortment-ranked");
-  const approveRow = document.getElementById("assortment-approve-row");
-  if (!el || tab !== "midlevel") {
-    if (el) el.hidden = true;
-    return;
+function activeStoreDoor() {
+  return (
+    VOMERO_STORE_DOORS.find((d) => d.door.startsWith(selectedStoreDoor)) ||
+    VOMERO_STORE_DOORS.find((d) => d.door.includes(selectedStoreDoor)) ||
+    VOMERO_STORE_DOORS[1]
+  );
+}
+
+function verbClass(verb) {
+  if (verb === "increase" || verb === "add") return "rec-up";
+  if (verb === "decrease" || verb === "remove") return "rec-down";
+  return "rec-hold";
+}
+
+function renderStoreLensWorkspace() {
+  const wrap = document.getElementById("store-lens-workspace");
+  const mapEl = document.getElementById("store-map-mini");
+  const panel = document.getElementById("store-rec-panel");
+  if (!wrap) return;
+  const show = planningLens === "store";
+  wrap.hidden = !show;
+  if (!show) return;
+
+  if (mapEl) {
+    mapEl.innerHTML = STORE_MAP_ZONES.map(
+      (z) =>
+        `<button type="button" class="map-zone-btn" data-zone="${escapeHtml(z.id)}" title="${escapeHtml(z.id)}">${escapeHtml(z.label)}</button>`,
+    ).join("");
+    mapEl.querySelectorAll(".map-zone-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const zone = STORE_MAP_ZONES.find((z) => z.id === btn.dataset.zone);
+        if (zone?.stores[0]) {
+          selectedStoreDoor = zone.stores[0];
+          renderFilters();
+          renderStoreLensWorkspace();
+          renderDashboard();
+        }
+      });
+    });
   }
-  el.hidden = false;
-  const list = assortmentSignals();
-  const ranked =
-    midView === "vomero"
-      ? ASSORTMENT_RANKED_VOMERO
-      : [{ rank: 1, sc: "DV1742-100", action: "hold", delta: "0%", geo: "Wholesale", reason: "Within plan" }];
-  const rankedHtml = `<h3>Assortment recommendations <span class="tag">ranked</span></h3>
-    <div class="alloc-table-wrap"><table>
-      <thead><tr><th>#</th><th>Style-color</th><th>Action</th><th>Δ</th><th>Geo focus</th><th>Rationale</th></tr></thead>
-      <tbody>${ranked
-        .map(
-          (r) => `<tr>
-            <td class="num">${r.rank}</td>
-            <td>${escapeHtml(r.sc)}</td>
-            <td class="${recClass(r.action)}">${escapeHtml(r.action)}</td>
-            <td class="num">${escapeHtml(r.delta)}</td>
-            <td>${escapeHtml(r.geo)}</td>
-            <td>${escapeHtml(r.reason)}</td>
-          </tr>`,
-        )
-        .join("")}</tbody></table></div>`;
-  rankedEl.innerHTML = `
-    <h3>Assortment signals <span class="tag">${planningLens === "national" ? "long-term" : "mid-term"}</span></h3>
-    <ul class="signal-list">${list.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
-    ${rankedHtml}
-    ${demoApprovedAssortment.done ? '<p class="note approved-note">✓ Assortment pack demo-approved (SNOP simulation).</p>' : ""}`;
-  if (approveRow) {
-    approveRow.hidden = false;
-    const btn = document.getElementById("btn-approve-assortment");
-    if (btn) btn.disabled = demoApprovedAssortment.done;
+
+  const door = activeStoreDoor();
+  const recs = storeRecommendationsFor(door);
+  if (panel) {
+    panel.innerHTML = `
+      <h3>Recommended changes · ${escapeHtml(door.door)}</h3>
+      <p class="meta">Horizon: next 6 weeks · DC → store · demo units only</p>
+      <div class="alloc-table-wrap"><table>
+        <thead><tr><th>Action</th><th>Style-color</th><th>Change</th><th>Units</th><th>Why</th><th></th></tr></thead>
+        <tbody>${recs
+          .map((r) => {
+            const ok = demoStoreRecApproved.has(r.id);
+            return `<tr class="${ok ? "" : "row-alert"}">
+              <td class="${verbClass(r.verb)}">${escapeHtml(r.verb)}</td>
+              <td>${escapeHtml(r.sc)}<br><span class="sc-name">${escapeHtml(r.name)}</span></td>
+              <td class="num">${escapeHtml(r.delta)}</td>
+              <td class="num">${escapeHtml(r.units)}</td>
+              <td>${escapeHtml(r.why)}</td>
+              <td>${
+                ok
+                  ? '<span class="action-copy muted">Approved ✓</span>'
+                  : `<button type="button" class="btn-approve-mini store-rec-approve" data-rec="${escapeHtml(r.id)}">Approve</button>`
+              }</td>
+            </tr>`;
+          })
+          .join("")}</tbody></table></div>`;
+    panel.querySelectorAll(".store-rec-approve").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rec = recs.find((x) => x.id === btn.dataset.rec);
+        if (!rec) return;
+        openApproveDialog(
+          "Approve store assignment (demo)",
+          `${door.door}: ${rec.verb} ${rec.sc} by ${rec.delta} (${rec.units}) — ${rec.why}. Demo only.`,
+          () => {
+            demoStoreRecApproved.add(rec.id);
+            thread.push({
+              role: "bot",
+              text: `[Demo] Approved ${rec.verb} for ${rec.sc} at ${door.door.split("·")[1]?.trim() || "store"}.`,
+            });
+            renderThread();
+            renderStoreLensWorkspace();
+          },
+        );
+      });
+    });
   }
+}
+
+function renderStoreAssignmentTab() {
+  const intro = document.getElementById("assignment-intro");
+  const table = document.getElementById("assignment-table");
+  const door = activeStoreDoor();
+  const recs = storeRecommendationsFor(door).filter((r) => r.verb !== "remove" || demoStoreRecApproved.has(r.id));
+  const pending = storeRecommendationsFor(door).filter((r) => !demoStoreRecApproved.has(r.id));
+  if (intro) {
+    intro.innerHTML =
+      `<strong>Store lens.</strong> DC → door for <strong>${escapeHtml(door.door)}</strong>. ` +
+      `${pending.length} open recommendation(s). Use <strong>Approve</strong> per row (same as Demand tab store panel).`;
+  }
+  if (!table) return;
+  const all = storeRecommendationsFor(door);
+  table.innerHTML = `<table>
+    <thead><tr><th>Store</th><th>Action</th><th>Style-color</th><th>Change</th><th>Units</th><th>Why</th><th>Approve</th></tr></thead>
+    <tbody>${all
+      .map((r) => {
+        const ok = demoStoreRecApproved.has(r.id);
+        return `<tr class="${ok ? "" : "row-alert"}">
+          <td>${escapeHtml(door.door.split("·").slice(1).join("·").trim() || door.door)}</td>
+          <td class="${verbClass(r.verb)}">${escapeHtml(r.verb)}</td>
+          <td>${escapeHtml(r.sc)}</td>
+          <td class="num">${escapeHtml(r.delta)}</td>
+          <td class="num">${escapeHtml(r.units)}</td>
+          <td>${escapeHtml(r.why)}</td>
+          <td>${
+            ok
+              ? "✓"
+              : `<button type="button" class="btn-approve-mini store-asg-approve" data-rec="${escapeHtml(r.id)}">Approve</button>`
+          }</td>
+        </tr>`;
+      })
+      .join("")}</tbody></table>`;
+  table.querySelectorAll(".store-asg-approve").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const rec = all.find((x) => x.id === btn.dataset.rec);
+      if (!rec) return;
+      openApproveDialog("Approve store change (demo)", `${rec.verb} ${rec.sc}: ${rec.why}`, () => {
+        demoStoreRecApproved.add(rec.id);
+        renderAssignmentTab();
+        renderStoreLensWorkspace();
+      });
+    });
+  });
 }
 
 function openApproveDialog(title, body, onConfirm) {
@@ -866,17 +1500,46 @@ function renderDisaggTab() {
     <tbody>${sc
       .map((row) => {
         const implied = (runRate * row.share) / 100;
-        const gap = row.allocated < implied * 0.85;
-        return `<tr class="${gap ? "row-alert" : ""}">
+        const plan = demoScPlanOverrides[row.sc] ?? row.allocated;
+        const gap = plan < implied * 0.85;
+        const target = Math.round(implied * 10) / 10;
+        return `<tr class="${gap ? "row-alert" : ""}" data-sc="${escapeHtml(row.sc)}">
           <td><button type="button" class="linkish sc-pick" data-sc="${escapeHtml(row.sc)}">${escapeHtml(row.sc)}</button><br><span class="sc-name">${escapeHtml(row.name)}</span></td>
           <td class="num">${row.share}%</td>
           <td class="num">${fmt(implied)}</td>
           <td><span class="model-badge ${tierClass(row.tier)}">${escapeHtml(row.tier)}</span> ${escapeHtml(row.path)}</td>
-          <td class="num">${row.allocated}${scaleK ? "K" : ""}</td>
-          <td>${gap ? '<span class="flag">Under plan</span>' : "—"}</td>
+          <td class="num">${plan}${scaleK ? "K" : ""}</td>
+          <td class="sc-action-cell">${
+            gap
+              ? `<span class="flag">Under plan</span>
+                 <button type="button" class="btn-approve-mini sc-match" data-sc="${escapeHtml(row.sc)}" data-target="${target}">Match plan</button>`
+              : demoScPlanOverrides[row.sc] != null
+                ? "Matched ✓"
+                : "—"
+          }</td>
         </tr>`;
       })
       .join("")}</tbody></table>`;
+
+  tableEl.querySelectorAll(".sc-match").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sc = btn.dataset.sc;
+      const target = Number(btn.dataset.target);
+      const row = activeScList().find((r) => r.sc === sc);
+      if (!row) return;
+      const cur = demoScPlanOverrides[sc] ?? row.allocated;
+      openApproveDialog(
+        "Match style-color plan to implied forward (demo)",
+        `${sc}: increase o9 plan allocation from ${cur} → ${target} (mid-level disagg × share). Demo only.`,
+        () => {
+          demoScPlanOverrides[sc] = target;
+          thread.push({ role: "bot", text: `[Demo] SC plan matched for ${sc} → ${target} (synthetic).` });
+          renderThread();
+          renderDisaggTab();
+        },
+      );
+    });
+  });
 
   tableEl.querySelectorAll(".sc-pick").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -903,35 +1566,72 @@ function renderScDetail() {
 }
 
 function assignmentRowId(r) {
-  return `asg-${r.demand_rank}-${r.geo.replace(/\s+/g, "-").slice(0, 24)}`;
+  const key = r.dc || r.geo || "";
+  return `asg-${r.demand_rank}-${key.replace(/\s+/g, "-").slice(0, 24)}`;
+}
+
+function assignmentAllocated(r) {
+  const id = assignmentRowId(r);
+  if (demoAssignmentAllocOverrides[id] != null) return demoAssignmentAllocOverrides[id];
+  return r.allocated;
+}
+
+function assignmentActionCopy(r) {
+  const alloc = assignmentAllocated(r);
+  const matched = alloc >= r.signal;
+  if (matched || r.gap === "ok" || r.gap === "low") {
+    return { text: "No change", canApprove: false, matched };
+  }
+  return {
+    text: `Match allocation to demand (${alloc} → ${r.signal} K)`,
+    canApprove: true,
+    matched: false,
+    delta: r.signal - alloc,
+  };
+}
+
+function assignmentRowsForScope(rows) {
+  if (scopeSupplyDc === "all") return rows;
+  return rows.filter((r) => (r.dc || r.geo) === scopeSupplyDc);
 }
 
 function renderAssignmentTab() {
+  if (planningLens === "store") {
+    renderStoreAssignmentTab();
+    return;
+  }
   const intro = document.getElementById("assignment-intro");
   const table = document.getElementById("assignment-table");
-  const rows = activeAssignment();
-  const flagged = rows.filter((r) => r.gap === "critical" || r.gap === "high");
+  const rows = assignmentRowsForScope(activeAssignment());
+  const flagged = rows.filter((r) => {
+    const a = assignmentActionCopy(r);
+    return a.canApprove && !a.matched;
+  });
   intro.innerHTML =
-    `Compares demand signal to o9 plan. <strong>${flagged.length} rows</strong> flagged for demo SNLE approve.`;
+    `<strong>National AP · long-term.</strong> Horizon: <strong>${escapeHtml(ASSIGNMENT_HORIZON_LABEL)}</strong> — ` +
+    `model demand signal (K units) vs current o9 DC allocation. <strong>${flagged.length}</strong> rows need a match action. ` +
+    `Store / retailer assignment (DC → door) is a separate persona — see partner GAP demo.`;
   table.innerHTML = `<table>
-    <thead><tr><th>Geo / market</th><th>Rank</th><th>Signal</th><th>Alloc</th><th>Gap</th><th>Note</th><th>Demo approve</th></tr></thead>
+    <thead><tr><th>DC</th><th>Demand signal (K)</th><th>o9 allocation (K)</th><th>Action</th></tr></thead>
     <tbody>${rows
       .map((r) => {
-        const cls = r.gap === "critical" || r.gap === "high" ? "row-alert" : "";
         const id = assignmentRowId(r);
+        const alloc = assignmentAllocated(r);
+        const action = assignmentActionCopy(r);
+        const cls = action.canApprove && !action.matched ? "row-alert" : "";
         const approved = demoApprovedAssignments.has(id);
-        const canApprove = (r.gap === "critical" || r.gap === "high") && r.note;
+        const dc = r.dc || r.geo;
         return `<tr class="${cls}" data-asg-id="${escapeHtml(id)}">
-          <td>${escapeHtml(r.geo)}</td>
-          <td class="num">#${r.demand_rank}</td>
+          <td>${escapeHtml(dc)}</td>
           <td class="num">${r.signal}</td>
-          <td class="num">${r.allocated}</td>
-          <td><span class="gap gap-${escapeHtml(r.gap)}">${escapeHtml(r.gap)}</span></td>
-          <td>${escapeHtml(r.note)}</td>
-          <td>${
-            canApprove
-              ? `<button type="button" class="btn-approve-mini row-approve${approved ? " approved" : ""}" data-asg-id="${escapeHtml(id)}" ${approved ? "disabled" : ""}>${approved ? "Approved" : "Approve"}</button>`
-              : "—"
+          <td class="num">${alloc}${approved && action.matched ? " ✓" : ""}</td>
+          <td class="action-cell">${
+            action.canApprove && !approved
+              ? `<span class="action-copy">${escapeHtml(action.text)}</span>
+                 <button type="button" class="btn-approve-mini row-approve" data-asg-id="${escapeHtml(id)}">Approve</button>`
+              : approved
+                ? `<span class="action-copy muted">Matched to signal</span>`
+                : `<span class="action-copy muted">${escapeHtml(action.text)}</span>`
           }</td>
         </tr>`;
       })
@@ -941,17 +1641,20 @@ function renderAssignmentTab() {
       const id = btn.dataset.asgId;
       const row = rows.find((r) => assignmentRowId(r) === id);
       if (!row) return;
+      const action = assignmentActionCopy(row);
       openApproveDialog(
-        "Approve assignment adjustment (SNLE demo)",
-        `Simulate SNLE allocation change for ${row.geo}: ${row.note}. Suggested realloc +${row.gap === "critical" ? "priority" : "review"} units (synthetic).`,
+        "Approve allocation match (demo → o9 / SNLE)",
+        `${row.dc || row.geo}: ${action.text} for ${ASSIGNMENT_HORIZON_LABEL}. Demo only — no production write.`,
         () => {
           demoApprovedAssignments.add(id);
+          demoAssignmentAllocOverrides[id] = row.signal;
           thread.push({
             role: "bot",
-            text: `[Demo SNLE] Recorded approval for ${row.geo}. No o9 write performed.`,
+            text: `[Demo SNLE] Approved match for ${row.dc || row.geo}: allocation now ${row.signal}K (signal) for ${ASSIGNMENT_HORIZON_LABEL}.`,
           });
           renderThread();
           renderAssignmentTab();
+          renderDashboard();
         },
       );
     });
@@ -959,25 +1662,17 @@ function renderAssignmentTab() {
 }
 
 function bindDemoApproveChrome() {
-  document.getElementById("btn-approve-assortment")?.addEventListener("click", () => {
-    openApproveDialog(
-      "Approve assortment pack (SNOP demo)",
-      "Push ranked SC mix to SNOP planning calendar (synthetic): increases on 554724-136/291/800, decrease on 554724-102 in Southeast.",
-      () => {
-        demoApprovedAssortment.done = true;
-        thread.push({ role: "bot", text: "[Demo SNOP] Assortment pack approved for HO2026 national pull (simulation only)." });
-        renderThread();
-        renderAssortment();
-      },
-    );
-  });
   document.getElementById("btn-approve-assignment-batch")?.addEventListener("click", () => {
-    const rows = activeAssignment().filter((r) => (r.gap === "critical" || r.gap === "high") && r.note);
+    const rows = activeAssignment().filter((r) => assignmentActionCopy(r).canApprove);
     openApproveDialog(
-      "Batch approve assignment insights (SNLE demo)",
-      `Approve ${rows.length} flagged markets in one demo payload: ${rows.map((r) => r.geo).join("; ")}.`,
+      "Batch approve assignment match (SNLE demo)",
+      `Match ${rows.length} DC rows to demand signal: ${rows.map((r) => r.dc || r.geo).join("; ")}.`,
       () => {
-        rows.forEach((r) => demoApprovedAssignments.add(assignmentRowId(r)));
+        rows.forEach((r) => {
+          const id = assignmentRowId(r);
+          demoApprovedAssignments.add(id);
+          demoAssignmentAllocOverrides[id] = r.signal;
+        });
         thread.push({
           role: "bot",
           text: `[Demo SNLE] Batch approved ${rows.length} assignment insights (simulation only).`,
@@ -1007,11 +1702,14 @@ function renderDashboard() {
   });
 
   if (lensLabel) {
+    lensLabel.hidden = false;
     lensLabel.textContent =
       planningLens === "national"
         ? "National assortment planning (long-term · procurement)"
         : "Store & retailer planning (mid-term · allocation)";
   }
+  renderExecutiveStrip();
+  renderPageHero(meta);
 
   title.textContent = meta.title;
   sub.textContent = meta.subtitle;
@@ -1025,11 +1723,11 @@ function renderDashboard() {
     conf.dataset.tone = meta.confidence.toLowerCase().includes("moderate") ? "volatile" : "stable";
   }
 
-  renderHierarchyBar(meta);
   const scaleK = midView === "nmp";
   const series = midView === "vomero" ? VOMERO_WEEKLY : NMP_WEEKLY;
   const kpis = kpisFromSeries(series, scaleK, meta.kpis);
   renderKpis({ ...meta, kpis });
+  renderActionKpis({ ...meta, kpis });
   renderFilters(meta);
   renderModelPath(meta);
 
@@ -1047,15 +1745,18 @@ function renderDashboard() {
   const lySlice = lyForChartSlice(series, chartSlice);
   const tableSlice = historyRange === "3y" ? series.slice(-52) : chartSlice;
 
+  renderStoreLensWorkspace();
+  renderDemandScopeNote();
+
   if (tab === "midlevel") {
     renderCombinedChart(chartSlice, lySlice, scaleK);
     renderPlannerInsight(series, scaleK);
     renderWeeklyTable(tableSlice, scaleK);
     renderSupplyPanel(series, activeSupply(), scaleK);
-    renderAssortment();
   }
   if (tab === "style_colors") renderDisaggTab();
   if (tab === "assignment") renderAssignmentTab();
+  renderPlannerRail();
 }
 
 function setTab(next) {
@@ -1065,6 +1766,9 @@ function setTab(next) {
 
 function setLens(lens) {
   planningLens = lens;
+  if (lens === "store" && !VOMERO_STORE_DOORS.some((d) => d.door.startsWith(selectedStoreDoor))) {
+    selectedStoreDoor = "0001456";
+  }
   renderDashboard();
 }
 
@@ -1225,6 +1929,16 @@ function init() {
   });
 
   bindDemoApproveChrome();
+  document.getElementById("fi-page-hero")?.addEventListener("click", (e) => {
+    const jump = e.target.closest("[data-fi-jump]");
+    if (!jump) return;
+    const dest = jump.getAttribute("data-fi-jump");
+    if (dest === "assignment") setTab("assignment");
+    else if (dest === "midlevel") setTab("midlevel");
+  });
+  document.getElementById("fi-jump-assignment-inline")?.addEventListener("click", () => setTab("assignment"));
+  syncMidViewFromCatalog();
+  renderCatalogNav();
   void refreshAgentStatus();
   renderDashboard();
   renderThread();

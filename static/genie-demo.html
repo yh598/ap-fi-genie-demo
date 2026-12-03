@@ -4,106 +4,126 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AP Intelligence — planner prototype</title>
-    <link rel="stylesheet" href="genie-demo.css?v=9" />
+    <link rel="stylesheet" href="genie-demo.css?v=22" />
   </head>
   <body>
-    <header class="top">
+    <header class="fi-app-header">
       <div>
-        <p class="eyebrow">North America · HO2026 · synthetic vision prototype</p>
-        <h1>AP Intelligence — demand, supply &amp; planning insights</h1>
+        <h1 class="fi-app-title">AP Intelligence</h1>
+        <p class="fi-app-subtitle">Marketplace planning · demand, supply &amp; DC assignment (synthetic demo)</p>
       </div>
-      <div class="badges">
-        <span class="badge">HO2026 · North America</span>
-        <span class="badge profile-chip" id="demand-profile">Stable</span>
-        <span class="badge profile-chip confidence-chip" id="confidence-badge">High data sufficiency</span>
-        <span class="badge badge-muted">Insight only · no execution</span>
+      <div class="fi-header-badges">
+        <span class="fi-pill profile-chip" id="demand-profile">Stable</span>
+        <span class="fi-pill profile-chip confidence-chip" id="confidence-badge">High data sufficiency</span>
+        <span class="fi-pill fi-pill-muted">Insight only</span>
       </div>
     </header>
     <main class="split">
       <section class="pane-dash" aria-label="Planner workspace">
-        <div class="dash-toolbar">
-          <span>Workspace: <strong>AP Intelligence · NA</strong></span>
-          <span id="toolbar-lens-label">National assortment planning</span>
-        </div>
-        <p class="scope-banner">
-          Planner workspace only — no model training, pipeline monitoring, or SNLE / ERP writes (per FI vs eng scope split).
+        <p class="scope-banner fi-muted-banner">
+          No production writes — o9 / SNLE / SAP simulation only.
         </p>
-        <div class="lens-row" role="group" aria-label="Planning horizon">
-          <span class="lens-label">Planning lens</span>
-          <button type="button" class="lens-btn active" data-lens="national" id="lens-national">
-            National AP (long-term)
-          </button>
-          <button type="button" class="lens-btn" data-lens="store" id="lens-store">
-            Store &amp; retailer (mid-term)
-          </button>
+        <header class="fi-page-hero card-surface" id="fi-page-hero" aria-label="Executive summary"></header>
+        <section class="fi-executive-strip" id="fi-executive-strip" aria-label="Planning summary"></section>
+        <div class="fi-filter-bar card-surface">
+          <div class="fi-filter-inner" id="scope-column">
+            <div class="fi-filter-group">
+              <p class="fi-filter-group-label">Catalog</p>
+              <div id="catalog-nav" class="catalog-nav" aria-label="Catalog hierarchy"></div>
+            </div>
+            <div class="fi-filter-group">
+              <p class="fi-filter-group-label">Scope</p>
+              <div id="filter-row" class="filters" aria-label="Segment filters"></div>
+            </div>
+          </div>
+          <p class="catalog-demo-note" id="catalog-demo-note" hidden></p>
         </div>
-        <div class="tabs" role="tablist">
+        <section id="store-lens-workspace" class="store-lens-workspace card-surface" hidden aria-label="Store selection and recommendations">
+          <p class="meta store-lens-lead">Mid-term · use <strong>Store</strong> in the scope bar or map zones below → recommended changes.</p>
+          <div class="store-map-mini" id="store-map-mini" role="group" aria-label="Store map (demo)"></div>
+          <div id="store-rec-panel" class="store-rec-panel"></div>
+        </section>
+        <p id="toolbar-lens-label" class="fi-lens-hint" hidden></p>
+        <div class="tabs fi-tabs card-surface" role="tablist">
           <button type="button" class="tab active" data-tab="midlevel" role="tab">Demand &amp; supply</button>
           <button type="button" class="tab" data-tab="style_colors" role="tab">Style colors</button>
           <button type="button" class="tab" data-tab="assignment" role="tab">Assignment</button>
         </div>
-        <div class="hierarchy-bar" id="hierarchy-bar" hidden></div>
-        <div class="filters" id="filter-row" aria-label="Segment filters"></div>
         <div class="kpi-row" id="kpi-row"></div>
-        <article class="card">
-          <h2 id="dash-title">Vomero · United States · NDDC</h2>
-          <p class="meta" id="dash-meta">Mid-level · HO2026</p>
+        <div class="kpi-row fi-kpi-row-secondary" id="kpi-row-actions" aria-label="Planning action metrics"></div>
+        <article class="card card-surface fi-main-card">
+          <header class="fi-section-head">
+            <div>
+              <h2 id="dash-title">Vomero · United States · NDDC</h2>
+              <p class="meta" id="dash-meta">Mid-level · HO2026</p>
+            </div>
+          </header>
 
           <div id="midlevel-block">
-            <details class="model-onion" id="model-onion-mid" open>
+            <details class="model-onion" id="model-onion-mid">
               <summary>Model path (explain-only)</summary>
               <ol class="onion-steps" id="model-path-mid"></ol>
             </details>
-            <div class="chart-toolbar">
-              <span class="chart-mode-label" id="chart-range-caption">Weekly demand · 3 years</span>
-              <div class="chart-toggles">
-                <div class="chart-toggle" role="group" aria-label="History range">
-                  <button type="button" class="chart-type-btn active" data-range="3y">3Y</button>
-                  <button type="button" class="chart-type-btn" data-range="1y">1Y</button>
-                  <button type="button" class="chart-type-btn" data-range="season">HO2026</button>
+            <p class="note demand-scope-note" id="demand-scope-note" hidden></p>
+            <div class="fi-bento card-surface fi-bento-demand" id="fi-demand-bento">
+              <div class="fi-bento-main">
+                <div class="fi-card-mini-head">
+                  <h3 class="fi-card-title">Mid-level demand trajectory</h3>
+                  <p class="fi-card-sub">Weekly actuals, forecast, and prior-year overlay</p>
                 </div>
+                <div class="chart-toolbar">
+                  <span class="chart-mode-label" id="chart-range-caption">Weekly demand · 3 years</span>
+                  <div class="chart-toggles">
+                    <div class="chart-toggle" role="group" aria-label="History range">
+                      <button type="button" class="chart-type-btn active" data-range="3y">3Y</button>
+                      <button type="button" class="chart-type-btn" data-range="1y">1Y</button>
+                      <button type="button" class="chart-type-btn" data-range="season">HO2026</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="chart-panel fi-chart-panel">
+                  <div class="legend">
+                    <span class="legend-item"
+                      ><span class="legend-swatch actual" aria-hidden="true"></span> Actual (bars + line)</span
+                    >
+                    <span class="legend-item"
+                      ><span class="legend-swatch forecast" aria-hidden="true"></span> Forecast (bars + line)</span
+                    >
+                    <span class="legend-item"
+                      ><span class="legend-swatch history" aria-hidden="true"></span> Prior season (LY)</span
+                    >
+                  </div>
+                  <div class="chart-scroll" id="chart-scroll">
+                    <div class="chart-combined" id="weekly-chart-combined"></div>
+                  </div>
+                </div>
+                <section class="insight-card fi-insight-inline" id="planner-insight" aria-live="polite"></section>
               </div>
+              <aside class="fi-bento-rail" id="fi-planner-rail" aria-label="Planning signals"></aside>
             </div>
-            <div class="chart-panel">
-              <div class="legend">
-                <span class="legend-item"
-                  ><span class="legend-swatch actual" aria-hidden="true"></span> Actual (bars + line)</span
-                >
-                <span class="legend-item"
-                  ><span class="legend-swatch forecast" aria-hidden="true"></span> Forecast (bars + line)</span
-                >
-                <span class="legend-item"
-                  ><span class="legend-swatch history" aria-hidden="true"></span> Prior season (LY)</span
-                >
-              </div>
-              <div class="chart-scroll" id="chart-scroll">
-                <div class="chart-combined" id="weekly-chart-combined"></div>
-              </div>
-            </div>
-            <section class="insight-card" id="planner-insight" aria-live="polite"></section>
             <div class="weekly-table" id="weekly-table" aria-label="Weekly actuals and forecast"></div>
-            <section class="supply-panel" id="supply-panel" aria-label="Inventory and weeks of supply">
-              <div class="supply-head">
-                <h3>Supply · inventory &amp; allocation</h3>
-                <p class="meta supply-sub">Read-only · weeks of supply vs forward demand</p>
-              </div>
+            <section class="supply-panel card-surface fi-supply-card" id="supply-panel" aria-label="Inventory and weeks of supply">
+              <header class="fi-card-mini-head fi-card-mini-head-row">
+                <div>
+                  <h3 class="fi-card-title">DC supply &amp; allocation</h3>
+                  <p class="fi-card-sub supply-sub">o9 plan vs mid-level demand signal · click a DC row to drill to products</p>
+                </div>
+                <button type="button" class="fi-link-btn" id="fi-jump-assignment-inline">Assignment tab →</button>
+              </header>
               <div class="supply-kpis" id="supply-kpis"></div>
               <div class="wos-alert" id="wos-alert" hidden role="status"></div>
               <div class="alloc-table-wrap" id="alloc-by-geo"></div>
+              <section id="dc-product-drill" class="dc-product-drill insight-card" hidden aria-label="DC product drill-down">
+                <div id="dc-product-drill-body"></div>
+              </section>
               <div id="store-inventory-block" hidden>
                 <p class="weekly-table-caption">Store &amp; door inventory (synthetic grid)</p>
                 <div class="alloc-table-wrap store-scroll" id="store-inventory-table"></div>
               </div>
               <p class="note supply-foot">
                 WOS target: <strong id="wos-threshold-label">10</strong> weeks
-                <span id="wos-lens-hint"> (national)</span> · o9 plan shown as allocated qty
+                <span id="wos-lens-hint"> (national)</span> · National view = <strong>~6 DCs</strong> (not regions). Demand = mid-level; supply / assignment = per DC.
               </p>
-            </section>
-            <section class="insight-card assortment-panel" id="assortment-panel" aria-label="Assortment signals">
-              <div id="assortment-ranked"></div>
-              <div class="approve-row" id="assortment-approve-row" hidden>
-                <button type="button" class="btn-approve-demo" id="btn-approve-assortment">Approve assortment pack (demo → SNOP)</button>
-              </div>
             </section>
           </div>
 
@@ -118,7 +138,7 @@
           </div>
 
           <div id="assignment-block" hidden>
-            <p class="meta">Assignment insights · demand vs o9 plan (read-only)</p>
+            <p class="meta">National AP · DC assignment · demand signal vs o9 allocation · horizon on table</p>
             <div class="wos-alert assignment-intro" id="assignment-intro"></div>
             <div class="alloc-table-wrap" id="assignment-table"></div>
             <div class="approve-row">
@@ -128,7 +148,7 @@
           </div>
         </article>
       </section>
-      <aside class="pane-chat" aria-label="Planning assistant">
+      <aside class="pane-chat fi-chat-dock" aria-label="Planning assistant">
         <div class="chat-header">
           <h2>Planning assistant</h2>
           <p class="agent-status" id="agent-status">Agent: connecting…</p>
@@ -150,6 +170,6 @@
         <button type="submit" class="btn-approve-demo" value="confirm">Confirm demo approve</button>
       </form>
     </dialog>
-    <script src="genie-demo.js?v=9"></script>
+    <script src="genie-demo.js?v=22"></script>
   </body>
 </html>
