@@ -678,6 +678,41 @@ body {
   background: #fafbfc;
 }
 
+.supply-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.supply-geo-toggle {
+  display: inline-flex;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.supply-geo-btn {
+  border: 0;
+  background: #fff;
+  padding: 5px 12px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: #344054;
+}
+
+.supply-geo-btn.active {
+  background: #101828;
+  color: #fff;
+}
+
+.sc-dc-inventory-wrap {
+  margin-top: 12px;
+}
+
 .supply-head h3 {
   margin: 0;
   font-size: 0.9rem;

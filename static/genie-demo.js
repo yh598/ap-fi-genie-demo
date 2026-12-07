@@ -100,6 +100,23 @@ const DEMO_DCS = [
   { id: "New Jersey DC", label: "New Jersey DC" },
 ];
 let scopeSupplyDc = "all";
+/** National Vomero: DC rows vs planning-region rollup (DPP demo). */
+let supplyGeoBreakdown = "dc";
+const VOMERO_DC_REGION = {
+  "Dayton DC": "Central",
+  "Memphis DC": "Southeast",
+  "Los Angeles DC": "West",
+  "El Paso DC": "South",
+  "New Jersey DC": "Northeast",
+};
+const VOMERO_SUPPLY_REGION_OPTS = [
+  { id: "all", label: "All regions" },
+  { id: "Northeast", label: "Northeast" },
+  { id: "Southeast", label: "Southeast" },
+  { id: "West", label: "West" },
+  { id: "Central", label: "Central" },
+  { id: "South", label: "South" },
+];
 const ASSIGNMENT_HORIZON_LABEL = "Next 8 weeks · HO2026";
 
 const DEMO_PROMPTS = [
@@ -518,6 +535,10 @@ function activeViewMeta() {
 function syncMidViewFromCatalog() {
   const pick = activeCatalogMid();
   if (pick?.view) midView = pick.view;
+  if (midView !== "vomero") {
+    supplyGeoBreakdown = "dc";
+    scopeSupplyDc = "all";
+  }
 }
 
 function renderCatalogNav() {
@@ -586,6 +607,19 @@ function activeWeeklySeries() {
 
 function activeSupply() {
   return midView === "vomero" ? VOMERO_SUPPLY : NMP_SUPPLY;
+}
+
+function rollupVomeroSupplyByRegion(supply) {
+  const byRegion = new Map();
+  for (const row of supply.geo) {
+    const region = VOMERO_DC_REGION[row.geo] || "Other";
+    const cur = byRegion.get(region) || { geo: region, inventory: 0, allocated: 0 };
+    cur.inventory += row.inventory;
+    cur.allocated += row.allocated;
+    byRegion.set(region, cur);
+  }
+  const geo = [...byRegion.values()].sort((a, b) => b.inventory - a.inventory);
+  return { total_inventory: supply.total_inventory, geo };
 }
 
 function activeScList() {
@@ -728,7 +762,11 @@ function resolvedSupply() {
     const geo = [...byRegion.values()];
     return { total_inventory: geo.reduce((s, g) => s + g.inventory, 0), geo };
   }
-  return activeSupply();
+  let supply = activeSupply();
+  if (planningLens === "national" && midView === "vomero" && supplyGeoBreakdown === "region") {
+    supply = rollupVomeroSupplyByRegion(supply);
+  }
+  return supply;
 }
 
 function supplyScopeFactor(supply) {
@@ -760,7 +798,39 @@ function supplyScopeLabel(supply) {
     const door = activeStoreDoor();
     return door.region || door.door;
   }
+  if (planningLens === "national" && midView === "vomero" && supplyGeoBreakdown === "region") {
+    return scopeSupplyDc !== "all" ? scopeSupplyDc : "all regions";
+  }
   return planningLens === "store" ? "all regions" : "all DCs";
+}
+
+function supplyScopeFilterOptions() {
+  if (planningLens === "national" && midView === "vomero" && supplyGeoBreakdown === "region") {
+    return VOMERO_SUPPLY_REGION_OPTS;
+  }
+  return DEMO_DCS;
+}
+
+function supplyScopeFilterLabel() {
+  if (planningLens === "national" && midView === "vomero" && supplyGeoBreakdown === "region") {
+    return "Region";
+  }
+  return "DC";
+}
+
+function scInventoryDcRows(scRow, series, scaleK) {
+  const unit = scaleK ? "K" : "";
+  return DEMO_DCS.filter((d) => d.id !== "all").map((d) => {
+    const pr = dcProductRows(d.id, series, scaleK).find((r) => r.sc === scRow.sc);
+    if (!pr) return null;
+    return {
+      dc: d.label,
+      onHand: pr.onHand,
+      allocated: pr.allocated,
+      signal: pr.signal,
+      gap: pr.gap,
+    };
+  }).filter(Boolean);
 }
 
 /** Synthetic on-hand trajectory: receipts vs implied sell-through from demand curve. */
@@ -1128,9 +1198,12 @@ function renderFilters(_meta) {
         c.demoOnly ? "" : ""
       }</option>`,
   ).join("");
-  const dcOpts = DEMO_DCS.map(
-    (g) => `<option value="${escapeHtml(g.id)}"${g.id === scopeSupplyDc ? " selected" : ""}>${escapeHtml(g.label)}</option>`,
-  ).join("");
+  const dcOpts = supplyScopeFilterOptions()
+    .map(
+      (g) =>
+        `<option value="${escapeHtml(g.id)}"${g.id === scopeSupplyDc ? " selected" : ""}>${escapeHtml(g.label)}</option>`,
+    )
+    .join("");
   const storeOpts = VOMERO_STORE_DOORS.map((d) => {
     const id = d.door.split("·")[0].trim();
     const short = d.door.replace(/^\d+\s*·\s*/, "");
@@ -1149,7 +1222,7 @@ function renderFilters(_meta) {
     scopePillStatic("Horizon", "HO2026"),
   ];
   if (planningLens === "national") {
-    pills.push(scopePillSelect("DC", "scope-dc", dcOpts));
+    pills.push(scopePillSelect(supplyScopeFilterLabel(), "scope-dc", dcOpts));
   } else {
     pills.push(scopePillSelect("Store", "scope-store-pill", storeOpts));
   }
@@ -1196,9 +1269,41 @@ function renderSupplyPanel(series, supply, scaleK) {
   panel.hidden = tab !== "midlevel";
   const allocWrap = document.getElementById("alloc-by-geo");
   if (allocWrap) allocWrap.hidden = false;
+  const head = panel.querySelector(".supply-head");
+  if (head) {
+    const showToggle = planningLens === "national" && midView === "vomero";
+    head.innerHTML = `<div class="supply-head-row">
+      <div>
+        <h3>Supply · inventory &amp; allocation</h3>
+        <p class="meta supply-sub">Read-only · inventory qty &amp; weekly demand vs on-hand</p>
+      </div>
+      ${
+        showToggle
+          ? `<div class="supply-geo-toggle" role="group" aria-label="Supply breakdown">
+        <button type="button" class="supply-geo-btn${supplyGeoBreakdown === "dc" ? " active" : ""}" data-supply-geo="dc">By DC</button>
+        <button type="button" class="supply-geo-btn${supplyGeoBreakdown === "region" ? " active" : ""}" data-supply-geo="region">By region</button>
+      </div>`
+          : ""
+      }
+    </div>`;
+    head.querySelectorAll("[data-supply-geo]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        supplyGeoBreakdown = btn.dataset.supplyGeo;
+        scopeSupplyDc = "all";
+        renderFilters();
+        renderDashboard();
+      });
+    });
+  }
   const tgt = wosTarget();
   if (threshEl) threshEl.textContent = String(tgt);
-  if (lensHint) lensHint.textContent = planningLens === "national" ? " (national · DC)" : " (store · region)";
+  const lensSuffix =
+    planningLens === "store"
+      ? " (store · region)"
+      : supplyGeoBreakdown === "region"
+        ? " (national · region)"
+        : " (national · DC)";
+  if (lensHint) lensHint.textContent = lensSuffix;
 
   const snap = supplySnapshot(series, supply, scaleK);
   let geoRows = snap.geo;
@@ -1216,10 +1321,13 @@ function renderSupplyPanel(series, supply, scaleK) {
     }
   }
   const wosLow = focus.wosWeeks < tgt;
+  const scopeOpts = supplyScopeFilterOptions();
   const geoCap =
     scopeSupplyDc !== "all"
-      ? ` · ${DEMO_DCS.find((g) => g.id === scopeSupplyDc)?.label || scopeSupplyDc}`
-      : " · all DCs";
+      ? ` · ${scopeOpts.find((g) => g.id === scopeSupplyDc)?.label || scopeSupplyDc}`
+      : supplyGeoBreakdown === "region"
+        ? " · all regions"
+        : " · all DCs";
   kpisEl.innerHTML = `
     <article class="supply-kpi"><p class="supply-kpi-label">On-hand${escapeHtml(geoCap)}</p><p class="supply-kpi-value">${escapeHtml(focus.totalInventoryDisplay)}</p></article>
     <article class="supply-kpi"><p class="supply-kpi-label">Forward run rate</p><p class="supply-kpi-value">${escapeHtml(focus.runRateDisplay)}/wk</p></article>
@@ -1238,7 +1346,11 @@ function renderSupplyPanel(series, supply, scaleK) {
   }
 
   const geoCol =
-    planningLens === "store" || (planningLens === "national" && midView === "nmp") ? "Region" : "DC / geo";
+    planningLens === "store" || (planningLens === "national" && midView === "nmp")
+      ? "Region"
+      : supplyGeoBreakdown === "region"
+        ? "Region"
+        : "DC / geo";
   const rowClickable = planningLens === "national" && midView === "vomero";
   allocEl.innerHTML = `<table>
     <thead><tr><th>${geoCol}</th><th>Inventory (qty)</th><th>Allocated (o9)</th><th>WOS</th></tr></thead>
@@ -1248,7 +1360,11 @@ function renderSupplyPanel(series, supply, scaleK) {
         const sel = scopeSupplyDc !== "all" && g.geo === scopeSupplyDc ? " row-selected" : "";
         const clickCls = rowClickable ? " dc-row-clickable" : "";
         const dcAttr = rowClickable ? ` data-dc="${escapeHtml(g.geo)}"` : "";
-        const title = rowClickable ? ' title="Click to drill into products"' : "";
+        const title = rowClickable
+          ? supplyGeoBreakdown === "dc"
+            ? ' title="Click to scope chart and drill products"'
+            : ' title="Click to scope chart to this region"'
+          : "";
         return `<tr class="${cls}${sel}${clickCls}"${dcAttr}${title}><td>${escapeHtml(g.geo)}</td><td class="num">${g.inventoryDisplay}</td><td class="num">${g.allocatedDisplay}</td><td class="num">${g.wos.toFixed(1)}</td></tr>`;
       })
       .join("")}</tbody></table>`;
@@ -1266,7 +1382,7 @@ function renderSupplyPanel(series, supply, scaleK) {
   if (foot) {
     foot.innerHTML =
       `WOS target: <strong id="wos-threshold-label">${tgt}</strong> weeks` +
-      `<span id="wos-lens-hint">${planningLens === "national" ? " (national · DC)" : " (store · region)"}</span>` +
+      `<span id="wos-lens-hint">${lensSuffix}</span>` +
       ` · Inventory qty by ${geoCol.toLowerCase()}. Compare demand vs on-hand in the chart above.`;
   }
   renderSupplyTimeSeries(seriesForChart(series), supply, scaleK);
@@ -1278,7 +1394,12 @@ function renderDcProductDrill(series, scaleK) {
   const wrap = document.getElementById("dc-product-drill");
   const body = document.getElementById("dc-product-drill-body");
   if (!wrap || !body) return;
-  const show = planningLens === "national" && scopeSupplyDc !== "all" && tab === "midlevel";
+  const show =
+    planningLens === "national" &&
+    scopeSupplyDc !== "all" &&
+    tab === "midlevel" &&
+    supplyGeoBreakdown === "dc" &&
+    DEMO_DCS.some((d) => d.id === scopeSupplyDc);
   wrap.hidden = !show;
   if (!show) return;
   const dc = scopeSupplyDc;
@@ -1610,6 +1731,7 @@ function renderScDetail() {
   if (!detail || !row) return;
   const series = activeWeeklySeries().length ? activeWeeklySeries() : VOMERO_WEEKLY;
   const scaleK = midView === "nmp";
+  const unit = scaleK ? "K" : "";
   const supply = resolvedSupply();
   detail.innerHTML = `
     <h3>${escapeHtml(row.sc)} · ${escapeHtml(row.name)}</h3>
@@ -1625,6 +1747,18 @@ function renderScDetail() {
       <div class="chart-scroll">
         <div class="chart-combined" id="sc-supply-chart-combined"></div>
       </div>
+    </div>
+    <div class="alloc-table-wrap sc-dc-inventory-wrap">
+      <p class="weekly-table-caption">On-hand &amp; o9 allocation by DC (style-color qty)</p>
+      <table>
+        <thead><tr><th>DC</th><th>On-hand (qty)</th><th>Demand signal</th><th>o9 alloc</th></tr></thead>
+        <tbody>${scInventoryDcRows(row, series, scaleK)
+          .map(
+            (r) =>
+              `<tr class="${r.gap ? "row-alert" : ""}"><td>${escapeHtml(r.dc)}</td><td class="num">${r.onHand}${unit}</td><td class="num">${r.signal}${unit}</td><td class="num">${r.allocated}${unit}</td></tr>`,
+          )
+          .join("")}</tbody>
+      </table>
     </div>`;
   const grid = detail.querySelector("#season-grid-inline");
   grid.innerHTML = SEASON_MONTHS.map(
