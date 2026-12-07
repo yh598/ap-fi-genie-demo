@@ -4,28 +4,33 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AP Intelligence — planner prototype</title>
-    <link rel="stylesheet" href="genie-demo.css?v=23" />
+    <link rel="stylesheet" href="genie-demo.css?v=25" />
   </head>
   <body>
-    <header class="top fi-app-header">
-      <div>
-        <p class="eyebrow">North America · HO2026 · synthetic vision prototype</p>
-        <h1 class="fi-app-title">AP Intelligence — demand, supply &amp; planning insights</h1>
+    <header class="fi-exec-page-header">
+      <div class="fi-exec-page-intro">
+        <h1 class="fi-exec-page-title">Planning summary</h1>
+        <p class="fi-exec-page-sub" id="fi-exec-page-sub">
+          Mid-level demand, supply, and DC assignment — synthetic NA demo (HO2026).
+        </p>
       </div>
-      <div class="badges fi-header-badges">
-        <span class="badge">HO2026 · North America</span>
-        <span class="badge profile-chip fi-pill" id="demand-profile">Stable</span>
-        <span class="badge profile-chip confidence-chip fi-pill" id="confidence-badge">High data sufficiency</span>
-        <span class="badge badge-muted fi-pill fi-pill-muted">Insight only · no execution</span>
+      <div class="fi-exec-page-actions">
+        <button type="button" class="fi-btn-primary" data-fi-tab="assignment">Review assignments →</button>
+        <span class="fi-header-badges">
+          <span class="fi-pill profile-chip" id="demand-profile">Stable</span>
+          <span class="fi-pill profile-chip" id="confidence-badge">High data sufficiency</span>
+          <span class="fi-pill fi-pill-muted">Insight only</span>
+        </span>
       </div>
     </header>
     <main class="split">
       <section class="pane-dash" aria-label="Planner workspace">
-        <div class="dash-toolbar">
+        <div class="dash-toolbar card-surface fi-dash-toolbar">
           <span>Workspace: <strong>AP Intelligence · NA</strong></span>
           <span id="toolbar-lens-label">National assortment planning</span>
         </div>
-        <p class="scope-banner">
+        <section class="fi-executive-strip" id="fi-executive-strip" aria-label="Planning insights"></section>
+        <p class="scope-banner card-surface fi-scope-note">
           Planner workspace only — no model training, pipeline monitoring, or SNLE / ERP writes (per FI vs eng scope split).
         </p>
         <div class="fi-filter-bar card-surface">
@@ -93,6 +98,23 @@
               </div>
               <div class="supply-kpis" id="supply-kpis"></div>
               <div class="wos-alert" id="wos-alert" hidden role="status"></div>
+              <div class="supply-chart-panel chart-panel" id="supply-chart-panel">
+                <p class="weekly-table-caption" id="supply-chart-caption">Weekly demand vs on-hand inventory</p>
+                <div class="legend supply-legend">
+                  <span class="legend-item"
+                    ><span class="legend-swatch actual" aria-hidden="true"></span> Demand (actual)</span
+                  >
+                  <span class="legend-item"
+                    ><span class="legend-swatch forecast" aria-hidden="true"></span> Demand (forecast)</span
+                  >
+                  <span class="legend-item"
+                    ><span class="legend-swatch inventory" aria-hidden="true"></span> On-hand inventory</span
+                  >
+                </div>
+                <div class="chart-scroll" id="supply-chart-scroll">
+                  <div class="chart-combined" id="supply-chart-combined"></div>
+                </div>
+              </div>
               <div class="alloc-table-wrap" id="alloc-by-geo"></div>
               <section id="dc-product-drill" class="dc-product-drill insight-card" hidden aria-label="DC product drill-down">
                 <div id="dc-product-drill-body"></div>
@@ -151,6 +173,6 @@
         <button type="submit" class="btn-approve-demo" value="confirm">Confirm demo approve</button>
       </form>
     </dialog>
-    <script src="genie-demo.js?v=23"></script>
+    <script src="genie-demo.js?v=25"></script>
   </body>
 </html>
